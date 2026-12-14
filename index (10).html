@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DYB 동탄1 겨울 리뷰 퀴즈</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #1a1a2e; --card: #16213e; --accent: #e94560;
+  --red: #e21b3c; --blue: #1368ce; --yellow: #c9920a; --green: #26890c;
+  --text: #fff; --muted: #aaa; --correct: #2ecc71; --wrong: #e74c3c;
+  --swap: #8e44ff;
+}
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100dvh; overflow-x: hidden; }
+#app { min-height: 100dvh; display: flex; flex-direction: column; }
+
+/* LOBBY */
+.lobby { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; gap:18px; }
+.logo { font-size:clamp(1.6rem,5vw,2.2rem); font-weight:900; text-align:center; line-height:1.15; }
+.logo .accent { color:var(--accent); }
+.logo small { display:block; font-size:0.85rem; font-weight:400; color:var(--muted); margin-top:6px; }
+.card { background:var(--card); border-radius:16px; padding:20px 28px; width:100%; max-width:420px; }
+.join-form { display:flex; flex-direction:column; gap:12px; width:100%; max-width:420px; }
+.join-form input { padding:16px 20px; font-size:1.2rem; border-radius:12px; border:2px solid #444; background:var(--card); color:var(--text); text-align:center; outline:none; transition:border-color .2s; }
+.join-form input:focus { border-color:var(--accent); }
+.btn { padding:15px 28px; border-radius:12px; border:none; font-size:1.05rem; font-weight:700; cursor:pointer; transition:transform .1s, filter .15s; width:100%; }
+.btn:active { transform:scale(.97); }
+.btn-go   { background:var(--accent); color:#fff; font-size:1.2rem; }
+.btn-next { background:var(--accent); color:#fff; }
+.btn-start{ background:#2ecc71; color:#000; font-size:1.25rem; padding:18px; }
+.btn-reset{ background:#555; color:#fff; }
+.btn-swap { background:linear-gradient(90deg,#8e44ff,#e94560); color:#fff; font-size:1.15rem; }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+.chip-row { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.chip { background:var(--card); border-radius:20px; padding:7px 14px; font-size:0.88rem; }
+.status { color:var(--muted); font-size:0.9rem; text-align:center; }
+.spinner { width:44px; height:44px; border:4px solid #333; border-top-color:var(--accent); border-radius:50%; animation:spin 1s linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.qr { background:#fff; padding:10px; border-radius:12px; display:inline-block; margin-top:10px; }
+.qr img, .qr canvas { display:block; }
+
+/* QUESTION */
+.q-wrap { flex:1; display:flex; flex-direction:column; min-height:100dvh; }
+.q-head { background:var(--card); padding:10px 18px; display:flex; align-items:center; gap:12px; }
+.q-meta { flex:1; overflow:hidden; }
+.q-cat  { font-size:0.72rem; color:var(--muted); letter-spacing:1px; text-transform:uppercase; }
+.q-num  { font-size:0.88rem; font-weight:600; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tcircle { width:54px; height:54px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:1.1rem; flex-shrink:0; }
+.q-body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px 16px; gap:18px; }
+.q-text { font-size:clamp(1rem,3vw,1.45rem); font-weight:700; text-align:center; max-width:680px; line-height:1.45; white-space:pre-wrap; }
+.opts   { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:100%; max-width:680px; }
+.opt    { padding:clamp(13px,3vw,20px) 14px; border-radius:13px; border:none; cursor:pointer; font-size:clamp(0.9rem,2.4vw,1.15rem); font-weight:700; color:#fff; text-align:left; display:flex; align-items:center; gap:10px; transition:transform .1s, filter .15s; min-height:68px; line-height:1.3; }
+.opt:active { transform:scale(.97); }
+.opt.selected { box-shadow:0 0 0 4px rgba(255,255,255,.6); filter:brightness(1.25); }
+@keyframes pop { 0%{transform:scale(1)} 40%{transform:scale(1.07)} 100%{transform:scale(1)} }
+.opt-icon { font-size:1.45rem; flex-shrink:0; }
+.opt-a { background:var(--red); }
+.opt-b { background:var(--blue); }
+.opt-c { background:var(--yellow); }
+.opt-d { background:var(--green); }
+.host-bar { position:fixed; bottom:0; left:0; right:0; background:rgba(0,0,0,.85); backdrop-filter:blur(6px); padding:14px 20px; display:flex; flex-direction:column; gap:8px; align-items:center; }
+.host-info { font-size:0.85rem; color:var(--muted); }
+
+.dbl-banner { background:linear-gradient(90deg,#ff9f1a,#ffd700,#ff9f1a); color:#000; font-weight:900; font-size:clamp(1rem,3vw,1.3rem); padding:8px 22px; border-radius:30px; animation:pulse 1s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.07)} }
+.tri-banner { background:linear-gradient(90deg,#ff3d3d,#ff9f1a,#ff3d3d); color:#fff; font-size:clamp(1.1rem,3.4vw,1.45rem); }
+
+/* REVEAL */
+.reveal-wrap { flex:1; display:flex; flex-direction:column; align-items:center; padding:24px 16px; gap:14px; }
+.big-icon { font-size:4.5rem; animation:pop .45s ease; }
+.feedback-msg { font-size:1.75rem; font-weight:900; text-align:center; }
+.correct-box { background:rgba(46,204,113,.15); border:2px solid var(--correct); border-radius:13px; padding:12px 22px; text-align:center; max-width:560px; width:100%; }
+.pts-badge { font-size:1.3rem; color:#ffd700; font-weight:900; }
+.bars { width:100%; max-width:560px; display:flex; flex-direction:column; gap:7px; }
+.bar-row { display:flex; align-items:center; gap:8px; }
+.bar-lbl { width:26px; font-size:.85rem; text-align:center; }
+.bar-track { flex:1; background:#333; border-radius:6px; height:26px; overflow:hidden; }
+.bar-fill  { height:100%; border-radius:6px; transition:width .5s ease; display:flex; align-items:center; padding:0 8px; font-size:0.78rem; font-weight:700; min-width:0; }
+.bar-cnt { width:28px; font-size:.82rem; text-align:right; }
+
+/* SWAP */
+.swap-wrap { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px 130px; gap:16px; text-align:center;
+  background:radial-gradient(circle at 50% 30%, rgba(142,68,255,.35), transparent 60%); }
+.swap-title { font-size:clamp(1.8rem,6vw,3rem); font-weight:900; color:#e3c8ff; text-shadow:0 0 18px rgba(142,68,255,.9), 0 2px 0 #e94560; animation:pulse 1s ease-in-out infinite; }
+.swap-icon { font-size:clamp(3.5rem,10vw,5.5rem); animation:spin 1.6s linear infinite; display:inline-block; }
+.roulette { font-size:clamp(2rem,7vw,3.4rem); font-weight:900; background:var(--card); border:3px solid var(--swap); border-radius:18px; padding:14px 34px; min-width:240px; }
+.winner-name { font-size:clamp(2.2rem,8vw,3.8rem); font-weight:900; color:#ffd700; animation:pop .5s ease; }
+.pick-list { width:100%; max-width:480px; display:flex; flex-direction:column; gap:8px; max-height:52vh; overflow-y:auto; padding:2px; }
+.pick { display:flex; align-items:center; gap:12px; background:var(--card); border:2px solid #333; border-radius:12px; padding:13px 16px; color:#fff; font-size:1.05rem; font-weight:700; cursor:pointer; text-align:left; }
+.pick:active { transform:scale(.98); }
+.pick .r { width:32px; color:var(--muted); font-size:.9rem; }
+.pick .n { flex:1; }
+.pick .s { color:#ffd700; }
+.swap-pair { display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap; }
+.swap-person { background:var(--card); border-radius:14px; padding:14px 22px; min-width:150px; }
+.swap-person .nm { font-size:1.3rem; font-weight:900; }
+.swap-person .sc { color:#ffd700; font-weight:900; font-size:1.15rem; margin-top:4px; }
+.swap-person .old { color:var(--muted); font-size:.85rem; text-decoration:line-through; }
+.swap-arrow { font-size:2.4rem; }
+.swap-timer { font-size:1.6rem; font-weight:900; color:#ffd700; }
+
+/* LEADERBOARD */
+.lb-wrap { flex:1; display:flex; flex-direction:column; align-items:center; padding:24px 16px; gap:10px; }
+.lb-title { font-size:1.8rem; font-weight:900; color:#ffd700; }
+.lb-list  { width:100%; max-width:480px; display:flex; flex-direction:column; gap:7px; }
+.lb-row   { background:var(--card); border-radius:12px; padding:12px 18px; display:flex; align-items:center; gap:12px; animation:slideIn .3s ease both; }
+@keyframes slideIn { from { transform:translateX(-18px); opacity:0; } }
+.lb-rank { font-size:1.35rem; font-weight:900; width:34px; text-align:center; }
+.lb-name { flex:1; font-weight:600; }
+.lb-score{ font-weight:900; color:#ffd700; }
+.lb-row.r1 { background:linear-gradient(135deg,#b8860b,#ffd700); color:#000; }
+.lb-row.r1 .lb-score { color:#000; }
+.lb-row.r2 { background:linear-gradient(135deg,#555,#aaa); }
+.lb-row.r3 { background:linear-gradient(135deg,#6b3b1a,#cd7f32); }
+
+/* DONE */
+.done-wrap { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; gap:16px; }
+.emoji-big { font-size:2.8rem; display:flex; gap:6px; }
+.final-score { font-size:2rem; font-weight:900; }
+.final-acc   { color:var(--muted); font-size:0.95rem; }
+
+/* UTIL */
+.badge { display:inline-block; padding:3px 10px; border-radius:20px; font-size:.72rem; font-weight:700; letter-spacing:.5px; text-transform:uppercase; }
+.br { background:#4a0e8f; }
+.bv { background:#0e4a8f; }
+.bg { background:#0e8f4a; }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><div class="lobby"><div class="spinner"></div><p style="color:var(--muted)">연결 중...</p></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// QUESTION BANK — Reading(Unit 6·7) · Word Master 단어쌍 · Grammar Smart 3 Ch.8 분사 · Ch.9 명사와 관사
+// ═══════════════════════════════════════════════
+const QS = [
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"According to Unit 6, why do cultures clash more often today?","o":["National borders have become stricter than before","Fewer people use the Internet to connect with others","People come into more frequent contact with different faiths, ethnicities, and backgrounds","Governments have banned foreign cultures"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Unit 6 says that culture is no longer defined by:","o":["religion","language","family background","national boundaries"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Clashes between different values and beliefs can often degenerate into:","o":["celebration and tolerance","frustration and resentment","friendship and trust","debate and discussion"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Which place is NOT mentioned as a place where less violent culture clashes happen daily?","o":["hospitals","workplaces","high schools","courtrooms"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"In the imagined friendship with an Egyptian student, what would both friends realize?","o":["They actually share the same religion","They are deeply divided on fundamental moral, religious, and philosophical questions","Their cultures are basically identical","Debating about beliefs is a waste of time"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Seeing a great diversity of beliefs held with strong conviction may lead us to admit that our own convictions:","o":["are always correct","should never be shared","are the same as everyone else's","could be false"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"According to Unit 6, when disagreements are transformed into a culture of debate, they:","o":["cease to be a threat to social peace","disappear completely","become more violent","make people stop believing anything"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Why does the author describe a clinic's waiting room?","o":["To criticize doctors from other countries","To describe an event the author witnessed","To give an example of a multicultural setting","To show the best place to hold a debate"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"French laïcité is given as an example of the idea that:","o":["debates should happen only at school","convictions should be kept private and not discussed in public","diversity should be celebrated in public","everyone should follow one religion"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"According to the author, the virtue of debate lies in:","o":["the love of truth","winning an argument","avoiding disagreements","proving others wrong"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash","t":25,"q":"Which best expresses the main idea of Unit 6?","o":["Global citizens no longer have their own culture","Religion should be completely removed from society","A culture of debate lets us engage our differences in a serious, respectful, and mutually beneficial way","Culture clashes are always dangerous and must be avoided"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash · Words","t":25,"q":"\"concede\" · \"cease\"\n두 단어의 뜻이 순서대로 바르게 짝지어진 것은?","o":["to stop doing something — to admit unwillingly","to admit unwillingly — to change completely","to hide something — to stop doing something","to admit unwillingly — to stop doing something"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 06 · Culture Clash · Words","t":25,"q":"\"tolerate\" · \"virtue\"\n두 단어의 뜻이 순서대로 바르게 짝지어진 것은?","o":["거부하다 — 장점, 미덕","용인하다, 참다 — 신념, 확신","축하하다 — 편견","용인하다, 참다 — 장점, 미덕"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"Pluto is mentioned in Unit 7 as an example of:","o":["a mistake made by the popular press","a planet that was recently discovered","a \"fact\" that was later changed","a theory that Einstein supported"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"What happened to the name \"Brontosaurus\"?","o":["It was given to a newly found planet","It was mistaken for a distinct species, but it was actually an already identified species","Its fossils were all lost in a museum fire","It was proved to be the largest dinosaur ever"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"According to Unit 7, which kind of facts are perhaps the MOST unstable?","o":["health facts","facts about space","facts about dinosaurs","historical facts"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"Which of the following was once RECOMMENDED by doctors?","o":["Skipping breakfast","Avoiding all vegetables","Sleeping less than five hours","Smoking cigarettes"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"\"Wishful thinking\" means believing something is true because:","o":["we want it to be true","it was published in a journal","it happened a long time ago","scientists have proved it"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"\"More people die in hospitals than anywhere else; therefore, hospitals cause death.\"\nThis is an example of:","o":["a breakthrough in medicine","thinking one event causes another just because it comes after it","the half-life of facts","a fact proven by peer review"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"The hallmark of science is that the results of experiments need to be:","o":["published as quickly as possible","funded by large companies","replicated by other researchers","reported in newspapers"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"a":0,"q":"In the study reported in Nature, researchers could reproduce the results of only ___ out of 53 landmark cancer papers.","o":["6","16","26","35"]},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"Which is NOT mentioned as something that influences scientific research?","o":["money from companies with a stake in the outcome","the nationality of the scientists","pressure on scientists to publish frequently","journals' preference for positive, striking results"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"According to Unit 7, what does the popular press RARELY report?","o":["drugs that seem promising in animal tests","breakthrough treatments for common diseases","that yesterday's breakthrough didn't pan out","news about global warming"],"a":2},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"The idea of the \"half-life of facts\" suggests that facts:","o":["all become false after exactly 50 years","never change once they are proven","change completely at random","change in a regular, predictable manner"],"a":3},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"a":2,"q":"Half of what doctors thought they knew about liver diseases was wrong or out of date after ___ years.","o":["5","10","45","50"]},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction?","t":25,"q":"What lesson does Unit 7 give in the end?","o":["Believe news reports about science","Be humble and skeptical about what you know","Trust only what scientists say","Ignore all scientific facts"],"a":1},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction? · Words","t":25,"q":"\"hallmark\" · \"breakthrough\"\n두 단어의 뜻이 순서대로 바르게 짝지어진 것은?","o":["특징, 특질 — 획기적인 발견","희망적 관측 — 동료 평가","반증, 반박 — 획기적인 발견","특징, 특질 — 큰 실수"],"a":0},
+  {"cat":"📖 Reading","unit":"Unit 07 · Fact or Fiction? · Words","t":25,"q":"\"overturn\" · \"replicate\"\n두 단어의 뜻이 순서대로 바르게 짝지어진 것은?","o":["투자하다 — 분해되다","뒤집다, 번복하다 — 증명하다","공개되다 — 똑같이 반복하다","뒤집다, 번복하다 — 똑같이 반복하다"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 01","t":20,"q":"\"involve\" · \"determine\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["포함하다, 관련되다 — 향상시키다","포함하다, 관련되다 — 결정하다, 결심하다","고용하다 — 결정하다, 결심하다","촉구하다 — 인지하다, 인정하다"],"a":1},
+  {"cat":"📝 Vocab","unit":"Day 02","t":20,"q":"\"approach\" · \"occur\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["발견하다 — 일어나다, 발생하다","요구하다 — 참여하다","접근하다 — 일어나다, 발생하다","접근하다 — 사라지다"],"a":2},
+  {"cat":"📝 Vocab","unit":"Day 02","t":20,"q":"\"aware\" · \"immediate\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["인지하는, 알고 있는 — 결국","적절한, 알맞은 — 안전한","자랑스러워하는 — 즉각적인","인지하는, 알고 있는 — 즉각적인"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 03","t":20,"q":"\"insist\" · \"reflect\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["주장하다 — 반영하다, 숙고하다","주장하다 — 대체하다","경감하다 — 묘사하다","교환하다 — 반영하다, 숙고하다"],"a":0},
+  {"cat":"📝 Vocab","unit":"Day 43","t":20,"q":"'막대한, 광대한' · '이타주의'\n순서대로 알맞은 영어 단어는?","o":["rapid — altruism","vast — autonomy","vast — altruism","marine — anthropology"],"a":2},
+  {"cat":"📝 Vocab","unit":"Day 43","t":20,"q":"\"exploit\" · \"evoke\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["잡아채다 — 슬퍼하다, 애도하다","(부당하게) 이용하다 — 일깨우다, 이끌어 내다","방어하다 — 일깨우다, 이끌어 내다","(부당하게) 이용하다 — 수정하다"],"a":1},
+  {"cat":"📝 Vocab","unit":"Day 44","t":20,"q":"\"frugal\" · \"subsequent\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["검소한, 절약하는 — 동등한","견고한, 강건한 — 그 후의","어색한, 서투른 — 명백한","검소한, 절약하는 — 그 후의"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 44","t":20,"q":"'참다, 견디다' · '현실에 안주하는'\n순서대로 알맞은 영어 단어는?","o":["endure — complacent","indulge — complacent","deflect — adorable","endure — sarcastic"],"a":0},
+  {"cat":"📝 Vocab","unit":"Day 45","t":20,"q":"\"withhold\" · \"sustain\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["억누르다, 보류하다 — 지탱하다, 유지하다","억누르다, 보류하다 — 고민, 고통","(벽에) 붙이다 — 지탱하다, 유지하다","농축하다 — 화나게 하다"],"a":0},
+  {"cat":"📝 Vocab","unit":"Day 45","t":20,"q":"'필수 불가결한' · '관련이 있는, 적절한'\n순서대로 알맞은 영어 단어는?","o":["countless — collective","compatible — relevant","indispensable — relevant","indispensable — static"],"a":2},
+  {"cat":"📝 Vocab","unit":"Day 46","t":20,"q":"\"intervene\" · \"discern\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["속이다 — 식별하다, 분별하다","개입하다 — 식별하다, 분별하다","개입하다 — 선포하다","감독하다 — 에워싸다"],"a":1},
+  {"cat":"📝 Vocab","unit":"Day 46","t":20,"q":"'만장일치의' · '전염성의'\n순서대로 알맞은 영어 단어는?","o":["brisk — contagious","unanimous — solvent","janitor — cultivate","unanimous — contagious"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 47","t":20,"q":"\"flee\" · \"despise\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["달아나다 — 공감하다","떨다, 몸서리치다 — 경멸하다","달아나다 — 경멸하다","위로하다 — 검증하다"],"a":2},
+  {"cat":"📝 Vocab","unit":"Day 47","t":20,"q":"'시간을 지키는' · '냉소적인, 비꼬는'\n순서대로 알맞은 영어 단어는?","o":["punctual — rectangular","punctual — cynical","arbitrary — cynical","segment — dread"],"a":1},
+  {"cat":"📝 Vocab","unit":"Day 48","t":20,"q":"\"legacy\" · \"eligible\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["계급(제), 위계 — 적격의, 자격 있는","유산 — 그럴듯한","탐색, 탐구 — 단조로운","유산 — 적격의, 자격 있는"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 48","t":20,"q":"'그럴듯한' · '웅변의, 표현이 풍부한'\n순서대로 알맞은 영어 단어는?","o":["plausible — eloquent","plausible — perpetual","monotonous — brutal","legitimate — eloquent"],"a":0},
+  {"cat":"📝 Vocab","unit":"Day 49","t":20,"q":"\"thrust\" · \"detest\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["물리치다 — 혐오하다","파괴하다 — 부여하다","밀다, 밀치다 — 떼어 내다, 분리하다","밀다, 밀치다 — 혐오하다"],"a":3},
+  {"cat":"📝 Vocab","unit":"Day 49","t":20,"q":"'추론' · '부식, 침식'\n순서대로 알맞은 영어 단어는?","o":["inference — erosion","sentiment — offspring","conviction — erosion","inference — refraction"],"a":0},
+  {"cat":"📝 Vocab","unit":"Day 50","t":20,"q":"\"prosper\" · \"transcend\"\n뜻이 순서대로 바르게 짝지어진 것은?","o":["방해하다 — 굳어지다","번영하다 — 초월하다","불평하다 — 초월하다","번영하다 — 침투하다, 꿰뚫다"],"a":1},
+  {"cat":"📝 Vocab","unit":"Day 50","t":20,"q":"'신중한, 빈틈없는' · '애매모호한'\n순서대로 알맞은 영어 단어는?","o":["prudent — reckless","cumulative — discrete","prudent — ambiguous","productive — ambiguous"],"a":2},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":20,"q":"빈칸에 알맞은 것은?\n\"The car ___ next to that red one is hers.\"","o":["parking","to park","park","parked"],"a":3},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":25,"q":"밑줄 친 -ing가 '동명사'인 것은?","o":["I need a sleeping bag for camping.","A rolling stone gathers no moss.","Look at the sleeping baby.","The girl singing in the hall is my sister."],"a":0},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":25,"q":"어법상 올바른 문장은?","o":["The news was very surprised.","People in the waiting room looked tiring.","I was excited by the movie.","The puppet show made the children very boring."],"a":2},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":20,"q":"빈칸에 알맞은 것은?\n\"I had my car ___ yesterday.\"","o":["repair","repaired","to repair","repairing"],"a":1},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":20,"q":"\"When he saw the dog, he ran away.\"\n= \"___ the dog, he ran away.\"","o":["Seen","Being seen","Saw","Seeing"],"a":3},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":25,"q":"\"Because Eric doesn't have enough money, he can't buy these shoes.\"\n분사구문으로 바르게 바꾼 것은?","o":["No have enough money, Eric can't buy these shoes.","Not having enough money, Eric can't buy these shoes.","Not had enough money, Eric can't buy these shoes.","Doesn't having enough money, Eric can't buy these shoes."],"a":1},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":25,"q":"\"I finished the work and then I went out to play.\"\n= \"___ the work, I went out to play.\"","o":["Had finished","Having finish","Having finished","Being finished"],"a":2},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사","t":20,"q":"빈칸에 알맞은 것은?\n\"___ in English, the book is not easy to read.\"","o":["Written","Writing","Wrote","To write"],"a":0},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":25,"q":"어법상 올바른 문장은?","o":["I'd like some information about the trip.","All the furnitures are made of wood.","I'd like some informations about the trip.","I ordered two pieces of cakes."],"a":0},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":20,"q":"빈칸에 알맞은 말이 순서대로 짝지어진 것은?\n\"I ordered two ___ of cake and three ___ of milk.\"","o":["piece — glasses","pieces — glasses","piece — glass","pieces — glass"],"a":1},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":20,"q":"빈칸에 'an'이 들어가야 하는 것은?","o":["___ year","___ uniform","___ hour","___ European"],"a":2},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":25,"q":"밑줄 친 a(n)이 '~마다(per)'의 뜻으로 쓰인 것은?","o":["A dog is a faithful animal.","A Mr. White is waiting for you.","There are seven days in a week.","Brush your teeth three times a day."],"a":3},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":25,"q":"관사의 쓰임이 올바른 문장은?","o":["The Mercury is the closest planet to the sun.","Let's play the baseball after class.","He is such a honest man.","She plays the piano every morning."],"a":3},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사","t":20,"q":"빈칸에 알맞은 것은?\n\"I've never seen ___ diligent man.\"","o":["such","so a","such a","a such"],"a":2},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":30,"q":"괄호 안의 동사를 알맞은 형태로 바꿔 쓰시오.\n\n\"The firefighter ran into the ___ house to rescue the baby.\" (burn)","a":["burning"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":30,"q":"괄호 안의 동사를 알맞은 형태로 바꿔 쓰시오.\n\n\"The ___ men were carried to the hospital.\" (wound)","a":["wounded"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":35,"q":"분사구문으로 바꿀 때 빈칸에 알맞은 한 단어를 쓰시오.\n\n\"While he was listening to me, he kept looking at his watch.\"\n\n→ ___ to me, he kept looking at his watch.","a":["listening"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":35,"q":"어법상 틀린 단어를 찾아 바르게 고쳐 쓰시오.\n\n\"Loving by everybody, the show was placed in prime time.\"\n\n→ 고친 단어: ___","a":["loved"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":30,"q":"괄호 안의 동사를 알맞은 형태로 바꿔 쓰시오.\n\n\"He sat on the bench with his legs ___.\" (cross)","a":["crossed"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.8 분사 【서술형】","type":"input","t":30,"q":"빈칸에 알맞은 한 단어를 쓰시오. (솔직히 말하면)\n\n\"___ speaking, the rumor must be true.\"","a":["frankly"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사 【서술형】","type":"input","t":30,"q":"빈칸에 알맞은 관사를 쓰시오.\n\n\"Get off at ___ third stop, and you can find the library.\"","a":["the"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사 【서술형】","type":"input","t":30,"q":"빈칸에 a 또는 an 중 알맞은 것을 쓰시오.\n\n\"It takes ___ hour to get there by bus.\"","a":["an"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사 【서술형】","type":"input","t":35,"q":"어법상 틀린 단어를 찾아 바르게 고쳐 쓰시오.\n\n\"We are allowed 10 kilograms of luggages a person.\"\n\n→ 고친 단어: ___","a":["luggage"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사 【서술형】","type":"input","t":30,"q":"빈칸에 알맞은 단위명사를 쓰시오.\n\n(자르지 않은) 빵 한 덩어리 → a ___ of bread","a":["loaf"]},
+  {"cat":"✏️ Grammar","unit":"Grammar Smart 3 · Ch.9 명사와 관사 【서술형】","type":"input","t":35,"q":"어법상 틀린 단어를 찾아 바르게 고쳐 쓰시오.\n\n\"The Alps are always covered with snows.\"\n\n→ 고친 단어: ___","a":["snow"]}
+];
+
+
+const COLS = ["opt-a","opt-b","opt-c","opt-d"];
+const SHAPES = ["▲","◆","●","✖"];
+const CLRS  = ["red","blue","yellow","green"];
+const MEDALS = ["🥇","🥈","🥉","4","5","6","7","8","9","10"];
+
+// ═══════════════════════════════════════════════
+// ⚙️ 설정 — 여기만 바꾸면 됩니다
+// ═══════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyA2k1eKDemYkcWnUOUIXQilmc3R5DG2dCk",
+  authDomain: "satclass-cb0bb.firebaseapp.com",
+  projectId: "satclass-cb0bb",
+  storageBucket: "satclass-cb0bb.firebasestorage.app",
+  messagingSenderId: "604921955344",
+  appId: "1:604921955344:web:525ff6d95c03b304cfb695"
+};
+const APP_VER  = "w1";               // 버전 (다른 버전 기기는 자동 새로고침)
+const HOST_PIN = "dyb2026";          // 선생님 비밀번호 (원하면 변경)
+const DOC_PREFIX = "wq_";            // 이 퀴즈 전용 문서 이름표 → 추석 퀴즈 기록과 안 섞임
+// 🔄 점수 바꾸기 설정
+const SWAP_COUNT   = 5;              // 한 게임에 점수 바꾸기 찬스 횟수
+const SWAP_SECS    = 15;             // 당첨자가 고르는 제한시간(초)
+const NO_SWAP_LAST = 5;              // 마지막 몇 문제 남았을 때부터는 안 나오게
+const ROULETTE_MS  = 2800;           // 당첨자 뽑기 룰렛 연출 시간
+
+// 반(방) 이름: 주소의 ?room=OOO 로 정해짐 → 반마다 게임이 따로 진행
+function cleanRoom(v){ return String(v||"").trim().replace(/[\/\s#?&%.]/g,"").slice(0,20); }
+const ROOM = cleanRoom(new URLSearchParams(location.search).get("room"));
+function urlFor(room, extra){ const u=new URL(location.href); u.search=""; u.hash=""; if(room) u.searchParams.set("room",room); if(extra) Object.entries(extra).forEach(([k,v])=>u.searchParams.set(k,v)); return u.toString(); }
+
+// ─────────────────── STATE ───────────────────
+let isHost = sessionStorage.getItem("wq_host")==="1";
+let myName = localStorage.getItem("dyb_nm") || "";
+let myId   = localStorage.getItem("dyb_id") || (Date.now().toString(36)+Math.random().toString(36).slice(2));
+localStorage.setItem("dyb_id", myId);
+
+let gs = { phase:"lobby", currentQ:0, session:"", startTime:0, order:[], doubles:[], swapSlots:[], swapWinners:[], swapDone:[], swapLog:[], swap:null };
+let appliedSwaps = null;   // 이 기기에서 이미 반영한 점수 교환 기록
+
+// ── 라운드(중간 순위) 구간: 7~8문제씩, 마지막 문제에서 딱 끝나게 ──
+const ROUNDS = Math.max(1, Math.round(QS.length/7.5));
+const CHECKPOINTS = Array.from({length:ROUNDS},(_,k)=>Math.round(QS.length*(k+1)/ROUNDS)-1); // 0-based 위치
+function roundOf(pos){ return CHECKPOINTS.findIndex(c=>pos<=c)+1; }
+function QAt(pos){ const o=gs.order; return QS[(o&&o.length===QS.length)?o[pos]:pos]; }
+function isDouble(pos){ return (gs.doubles||[]).includes(pos); }
+// 점수 배수: 마지막 문제 ×3, 더블 ×2, 나머지 ×1
+function mult(pos){ return pos===QS.length-1 ? 3 : (isDouble(pos) ? 2 : 1); }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function makeGame(){
+  const order = shuffle(QS.map((_,i)=>i));
+  // 라운드마다 더블 1~2문제 랜덤 (라운드 첫 문제·전체 마지막 문제 제외)
+  const doubles = []; let start=0;
+  CHECKPOINTS.forEach(end=>{
+    const pool = []; for (let p=start+1; p<=end; p++) if (p!==QS.length-1) pool.push(p);
+    const k = Math.min(pool.length, 1 + Math.floor(Math.random()*2));
+    shuffle(pool).slice(0,k).sort((a,b)=>a-b).forEach(p=>doubles.push(p));
+    start=end+1;
+  });
+  // 🔄 점수 바꾸기 찬스 위치: 이 문제의 정답 공개 뒤에 등장
+  //   · 첫 라운드는 제외  · 남은 문제가 NO_SWAP_LAST개 이하가 되는 시점부터는 제외
+  //   · 중간 순위 직전(라운드 마지막 문제)은 제외  · 찬스끼리 최소 3문제 간격
+  const sPool = [];
+  for (let p=CHECKPOINTS[0]+1; QS.length-1-p > NO_SWAP_LAST; p++) if (!CHECKPOINTS.includes(p)) sPool.push(p);
+  let swapSlots = [];
+  for (let tries=0; tries<50 && swapSlots.length<Math.min(SWAP_COUNT,sPool.length); tries++) {
+    swapSlots = [];
+    for (const p of shuffle(sPool)) { if (swapSlots.length>=SWAP_COUNT) break; if (swapSlots.every(s=>Math.abs(s-p)>=3)) swapSlots.push(p); }
+  }
+  swapSlots.sort((a,b)=>a-b);
+  return { order, doubles, swapSlots, swapWinners:[], swapDone:[], swapLog:[] };
+}
+let localStart = 0;        // 이 기기에서 현재 화면(문제/찬스)을 받은 시각 (기기 시계 차이 방지)
+let myAnswers = [];
+let myScore   = 0;
+let timerIv   = null;
+let peers     = {};
+let showPin   = false;
+let db, stateRef, playersCol;
+
+const app = document.getElementById("app");
+
+// ─────────────────── INIT ────────────────────
+function init() {
+  if (!ROOM) { renderRoomPick(); return; }
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+  stateRef   = db.collection("quiz_state").doc(DOC_PREFIX+"room_"+ROOM);
+  playersCol = db.collection("quiz_players");
+
+  let playersUnsub = null;
+  stateRef.onSnapshot(snap => {
+    const d = snap.data() || { phase:"lobby", currentQ:0, session:DOC_PREFIX+ROOM+":s0", startTime:0 };
+    if (!isHost && !showPin && vnum(d.ver) > vnum(APP_VER)) { versionMismatch(d.ver); window._vm=true; return; }
+    const wasVm = window._vm; window._vm=false;
+    const sessionChanged = d.session !== gs.session;
+    const moved = sessionChanged || d.phase !== gs.phase || d.currentQ !== gs.currentQ;
+    const swapChanged = (d.swap?.status||"") !== (gs.swap?.status||"") || (d.swap?.id||"") !== (gs.swap?.id||"");
+    if (moved && (d.phase==="question" || d.phase==="swap")) localStart = Date.now();
+    if (sessionChanged) {
+      const firstLoad = !gs.session;
+      if (!firstLoad) { myAnswers=[]; myScore=0; }
+      // 처음 열었을 때는 저장된 점수에 이미 교환이 반영돼 있으므로 기존 기록은 '반영됨' 처리
+      appliedSwaps = new Set(firstLoad ? (d.swapLog||[]).map(x=>x.id) : []);
+      gs.session = d.session;
+      if (playersUnsub) playersUnsub();
+      playersUnsub = playersCol.where("session","==",d.session).onSnapshot(qs => {
+        peers = {};
+        qs.forEach(doc => { const p = doc.data(); if (p.name) peers[p.id] = p; });
+        if (gs.phase==="lobby") renderLobby();
+        else if (gs.phase==="reveal" || gs.phase==="lb" || gs.phase==="done") onPhaseChange();
+        else if (gs.phase==="swap") renderSwap();
+        else if (gs.phase==="question" && isHost) updateHostCount();
+      });
+      if (myName && !isHost) {
+        // 새로고침해도 점수 유지: 저장된 내 점수부터 불러오기
+        if (firstLoad) playersCol.doc(d.session+"_"+myId).get().then(s=>{ if(s.exists) myScore=s.data().score||0; sendPresence(); }).catch(()=>sendPresence());
+        else sendPresence();
+      }
+    }
+    gs = { phase:d.phase, currentQ:d.currentQ, session:d.session, startTime:d.startTime||0,
+           order:d.order||[], doubles:d.doubles||[], swapSlots:d.swapSlots||[], swapWinners:d.swapWinners||[],
+           swapDone:d.swapDone||[], swapLog:d.swapLog||[], swap:d.swap||null };
+    if (!isHost) gs.swapLog.forEach(applySwap);
+    if (moved || swapChanged || wasVm) onPhaseChange();
+  }, err => {
+    app.innerHTML = `<div class="lobby"><div class="logo">⚠️ 연결 오류</div><div class="status">${esc(err.message)}</div></div>`;
+  });
+}
+
+// extra: { swap, swapDone, swapWinners } — 생략하면 swap은 비우고 나머지는 유지
+function setState(phase, currentQ, newSession, game, extra) {
+  const g = game || { order:gs.order||[], doubles:gs.doubles||[], swapSlots:gs.swapSlots||[], swapWinners:gs.swapWinners||[], swapDone:gs.swapDone||[], swapLog:gs.swapLog||[] };
+  const x = extra || {};
+  const data = { phase, currentQ, session: newSession || gs.session || DOC_PREFIX+ROOM+":s0", startTime: Date.now(),
+    order:g.order||[], doubles:g.doubles||[], swapSlots:g.swapSlots||[],
+    swapWinners: x.swapWinners || g.swapWinners || [], swapDone: x.swapDone || g.swapDone || [],
+    swapLog: g.swapLog || [], swap: x.swap || null, ver:APP_VER };
+  stateRef.set(data).catch(e=>alert("저장 실패: "+e.message));
+}
+
+function vnum(v){ return parseInt(String(v||"").replace(/\D/g,""),10) || 0; }
+function versionMismatch(v) {
+  const k = "wq_reload_"+v;
+  if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k,"1"); location.replace(urlFor(ROOM,{v:v,t:Date.now()})); return; }
+  app.innerHTML = `<div class="lobby"><div class="logo">🔄 새 버전이 있어요</div>
+    <div class="status">선생님 화면과 버전이 달라요. 아래 버튼을 눌러주세요.</div>
+    <button class="btn btn-go" style="max-width:320px" onclick="location.replace(urlFor(ROOM,{t:Date.now()}))">새로고침</button>
+    <button onclick="showPin=true;window._vm=false;renderLobby()" style="background:none;border:none;color:#666;font-size:.8rem;cursor:pointer;margin-top:20px">선생님 입장</button></div>`;
+}
+
+function sendPresence() {
+  if (!playersCol || !myName || isHost || !gs.session) return;
+  const qi = gs.currentQ;
+  const a = myAnswers[qi];
+  playersCol.doc(gs.session+"_"+myId).set({
+    id:myId, name:myName, score:myScore, session:gs.session,
+    lastA: a ? { qi, a:a.a, correct:a.correct, pts:a.pts } : null
+  }).catch(()=>{});
+}
+
+function onPhaseChange() {
+  clearInterval(timerIv);
+  if (!ROOM) { renderRoomPick(); return; }
+  const p = gs.phase;
+  if (!isHost && (!myName || showPin)) { renderLobby(); return; }
+  if      (p==="lobby")    renderLobby();
+  else if (p==="question") renderQuestion();
+  else if (p==="reveal")   renderReveal();
+  else if (p==="swap")     renderSwap();
+  else if (p==="lb")       renderLB();
+  else if (p==="done")     renderDone();
+}
+
+function countsText() {
+  const c = { r:0, v:0, g:0, s:0 };
+  QS.forEach(q=>{ if(q.type==="input") c.s++; else if(q.cat.includes("Reading")) c.r++; else if(q.cat.includes("Vocab")) c.v++; else c.g++; });
+  return `Reading ${c.r} · 단어 ${c.v} · 문법 객관식 ${c.g} · 문법 서술형 ${c.s} · 총 ${QS.length}문제`;
+}
+
+// ─────────────── LOBBY ───────────────────────
+function renderLobby() {
+  const keep = {}; ["ni","pin","rm","rc"].forEach(id=>{ const el=document.getElementById(id); if(el) keep[id]={v:el.value,f:document.activeElement===el}; });
+  _renderLobby();
+  Object.entries(keep).forEach(([id,k])=>{ const el=document.getElementById(id); if(el){ el.value=k.v; if(k.f) el.focus(); } });
+}
+function _renderLobby() {
+  const joined = Object.values(peers);
+  const n = joined.length;
+  if (isHost && ROOM) {
+    app.innerHTML = `
+      <div class="lobby">
+        <div class="logo">🎮 DYB 동탄1<br><span class="accent">겨울 리뷰 퀴즈</span>
+          <small>Reading · Vocabulary · Grammar · 총 ${QS.length}문제</small>
+        </div>
+        <div class="card" style="text-align:center">
+          <div style="font-size:1.6rem;font-weight:900;margin-bottom:6px">🏫 ${esc(ROOM)}</div>
+          <div style="font-size:.75rem;color:var(--muted);letter-spacing:1px;margin-bottom:8px">QR을 찍거나 링크로 들어오세요</div>
+          <div id="qr" class="qr"></div>
+          <div style="font-size:.85rem;color:var(--accent);word-break:break-all;font-weight:600;margin-top:10px">${esc(decodeURI(urlFor(ROOM)))}</div>
+          <div style="font-size:.75rem;color:var(--muted);margin-top:6px">또는 반 코드 <b style="color:#fff">${esc(ROOM)}</b> 입력</div>
+        </div>
+        <div class="card">
+          <div style="font-size:.8rem;color:var(--muted);margin-bottom:6px">👥 접속한 학생</div>
+          <div style="font-size:2rem;font-weight:900;margin-bottom:10px">${n}명 대기 중</div>
+          <div class="chip-row">${joined.map(p=>`<div class="chip">🙋 ${esc(p.name)}</div>`).join("")||'<span class="status">아직 학생이 없어요</span>'}</div>
+        </div>
+        <button class="btn btn-start" onclick="hStart()">▶ 게임 시작!</button>
+        <button class="btn btn-reset" style="font-size:.9rem" onclick="hNewSession()">🧹 대기 명단 비우기 (새 게임)</button>
+        <div class="status" style="opacity:.5;font-size:.7rem">${APP_VER}</div>
+        <div class="status">${countsText()}<br>🔀 순서 랜덤 · ⚡ 라운드마다 더블 1~2문제 · 🔥 마지막 문제 3배<br>🔄 점수 바꾸기 찬스 ${SWAP_COUNT}번 (하위권 중 랜덤 당첨) · 🏆 ${ROUNDS}라운드</div>
+      </div>`;
+    drawQR();
+  } else if (showPin) {
+    app.innerHTML = `
+      <div class="lobby">
+        <div class="logo">👩‍🏫 선생님 입장</div>
+        <div class="join-form">
+          <input id="rm" type="text" placeholder="반 이름 (예: A반, 중2심화)" maxlength="20" autocomplete="off" value="${esc(ROOM)}">
+          <input id="pin" type="password" placeholder="비밀번호" autocomplete="off"
+            onkeydown="if(event.key==='Enter')doHostLogin()">
+          <button class="btn btn-start" onclick="doHostLogin()">입장</button>
+          <button class="btn btn-reset" style="font-size:.9rem" onclick="showPin=false;onPhaseChange()">← 뒤로</button>
+        </div>
+      </div>`;
+    setTimeout(()=>document.getElementById(ROOM?"pin":"rm")?.focus(),50);
+  } else if (!myName) {
+    app.innerHTML = `
+      <div class="lobby">
+        <div class="logo">🎮 DYB 동탄1<br><span class="accent">겨울 리뷰 퀴즈</span>
+          <small>🏫 ${esc(ROOM)} · ${gs.phase!=="lobby"?"🎮 게임 진행 중! 입장하면 다음 문제부터 참여해요":"로그인 없이 바로 참여 가능!"}</small>
+        </div>
+        <div class="join-form">
+          <input id="ni" type="text" placeholder="이름 입력 (예: 김현채)" maxlength="10"
+            onkeydown="if(event.key==='Enter')doJoin()" autocomplete="off">
+          <button class="btn btn-go" onclick="doJoin()">입장하기 🚀</button>
+        </div>
+        <button onclick="showPin=true;renderLobby()" style="background:none;border:none;color:#666;font-size:.8rem;cursor:pointer;margin-top:20px">선생님 입장</button>
+      </div>`;
+  } else {
+    app.innerHTML = `
+      <div class="lobby">
+        <div class="logo">🎮 DYB 동탄1<br><span class="accent">겨울 리뷰 퀴즈</span><small>🏫 ${esc(ROOM)}</small></div>
+        <div style="font-size:3rem">👋</div>
+        <div style="font-size:1.6rem;font-weight:900">${esc(myName)}</div>
+        <div class="status">선생님이 게임을 시작할 때까지 기다리세요!</div>
+        <div class="spinner"></div>
+        <div class="status">현재 접속: ${n}명</div>
+        <div class="chip-row">${joined.map(p=>`<div class="chip">${p.id===myId?"✨ ":""}${esc(p.name)}</div>`).join("")}</div>
+        <button onclick="changeName()" style="background:none;border:none;color:#666;font-size:.8rem;cursor:pointer;margin-top:10px">이름 바꾸기</button>
+      </div>`;
+  }
+}
+function drawQR() {
+  const el = document.getElementById("qr");
+  if (!el) return;
+  try { new QRCode(el, { text:urlFor(ROOM), width:180, height:180 }); }
+  catch(e) { el.style.display="none"; }
+}
+
+function renderRoomPick() {
+  if (showPin) { renderLobby(); return; }
+  const keep = document.getElementById("rc")?.value || "";
+  app.innerHTML = `
+    <div class="lobby">
+      <div class="logo">🎮 DYB 동탄1<br><span class="accent">겨울 리뷰 퀴즈</span>
+        <small>선생님이 알려준 반 코드를 입력하세요</small>
+      </div>
+      <div class="join-form">
+        <input id="rc" type="text" placeholder="반 코드 (예: A반)" maxlength="20" autocomplete="off"
+          onkeydown="if(event.key==='Enter')goRoom()">
+        <button class="btn btn-go" onclick="goRoom()">반 입장하기 🚪</button>
+      </div>
+      <button onclick="showPin=true;renderRoomPick()" style="background:none;border:none;color:#666;font-size:.8rem;cursor:pointer;margin-top:20px">선생님 입장</button>
+    </div>`;
+  const el=document.getElementById("rc"); if(el){ el.value=keep; }
+}
+function goRoom() {
+  const el=document.getElementById("rc"); const r=cleanRoom(el?.value);
+  if (!r) { if(el){el.style.borderColor="var(--accent)";el.focus();} return; }
+  location.replace(urlFor(r));
+}
+
+function doJoin() {
+  const v = (document.getElementById("ni")?.value||"").trim();
+  if (!v) { const el=document.getElementById("ni"); if(el) el.style.borderColor="var(--accent)"; return; }
+  myName = v;
+  localStorage.setItem("dyb_nm", myName);
+  myAnswers = []; myScore = 0;
+  sendPresence();
+  onPhaseChange();
+}
+function changeName() {
+  if (playersCol && gs.session) playersCol.doc(gs.session+"_"+myId).delete().catch(()=>{});
+  myName=""; localStorage.removeItem("dyb_nm"); onPhaseChange();
+}
+function doHostLogin() {
+  const el = document.getElementById("pin");
+  const rmEl = document.getElementById("rm");
+  const room = cleanRoom(rmEl?.value);
+  if (!room) { if(rmEl){rmEl.placeholder="반 이름을 입력하세요";rmEl.style.borderColor="var(--accent)";rmEl.focus();} return; }
+  if ((el?.value||"").trim() !== HOST_PIN) { if(el){el.value="";el.placeholder="비밀번호가 틀렸어요";el.style.borderColor="var(--accent)";} return; }
+  isHost = true; sessionStorage.setItem("wq_host","1"); showPin=false;
+  if (room !== ROOM) { location.replace(urlFor(room)); return; }
+  onPhaseChange();
+  if (stateRef) stateRef.set({ ver: APP_VER }, { merge:true }).catch(()=>{});
+}
+
+function hStart()      { setState("question", 0, null, makeGame()); }
+function hNewSession() { setState("lobby", 0, DOC_PREFIX+ROOM+":"+Date.now().toString(36)); }
+
+// ─────────────── QUESTION ────────────────────
+function updateHostCount() {
+  const el = document.getElementById("hcount");
+  if (!el) return;
+  const qi = gs.currentQ;
+  el.textContent = `답변 ${Object.values(peers).filter(p=>p.lastA?.qi===qi).length}/${Object.values(peers).length}명 완료`;
+}
+
+function renderQuestion() {
+  const qi = gs.currentQ;
+  const q  = QAt(qi);
+  if (!q) return;
+  const mx = mult(qi);
+  const myA = myAnswers[qi];
+  const tl  = timeLeft();
+  const pct = Math.max(0, tl / q.t * 100).toFixed(1);
+  const tc  = tl > q.t*.5 ? "#00d2d3" : tl > q.t*.25 ? "#ffd700" : "#e94560";
+  const ans = myA !== undefined ? myA : null;
+  const canAnswer = !isHost && myName;
+
+  app.innerHTML = `
+    <div class="q-wrap">
+      <div class="q-head">
+        <div class="q-meta">
+          <div class="q-cat"><span class="badge ${badgeCls(q.cat)}">${q.cat}</span></div>
+          <div class="q-num">Q${qi+1}/${QS.length} · Round ${roundOf(qi)}/${ROUNDS} · ${esc(q.unit)}</div>
+        </div>
+        <div class="tcircle" id="tc" style="background:conic-gradient(${tc} ${pct}%,#333 0)">
+          <span id="tn">${Math.ceil(tl)}</span>
+        </div>
+      </div>
+      <div class="q-body" style="${isHost?"padding-bottom:120px":""}">
+        ${mx===3?`<div class="dbl-banner tri-banner">🔥 마지막 문제! 3배 점수 ×3 🔥</div>`:mx===2?`<div class="dbl-banner">⚡ 더블 점수 찬스! ×2 ⚡</div>`:""}
+        <div class="q-text">${esc(q.q)}</div>
+        ${!canAnswer && !isHost ? `<div class="status">이름을 입력하지 않아 구경 모드예요</div>` : ""}
+        ${q.type==="input" ? (isHost ? `<div class="status">✏️ 서술형 — 학생들이 답을 입력하는 중</div>` : `
+        <div style="width:100%;max-width:560px;display:flex;flex-direction:column;gap:10px;align-items:center">
+          ${ans!==null && ans.a!==null ? `
+            <div style="background:var(--card);border-radius:13px;padding:16px 24px;text-align:center;width:100%">
+              <div style="font-size:.8rem;color:var(--muted);margin-bottom:6px">내 답변</div>
+              <div style="font-size:1.4rem;font-weight:900;color:#ffd700">${esc(String(ans.a))}</div>
+            </div>
+            <button class="btn btn-reset" style="max-width:200px;font-size:.95rem" onclick="editInput()">✏️ 수정하기</button>
+            <div style="color:var(--muted);font-size:.85rem">정답 공개 전까지 수정 가능</div>
+          ` : `
+            <input id="inp" type="text" placeholder="정답을 영어로 입력하세요" autocomplete="off" autocapitalize="off"
+              style="padding:16px 20px;font-size:1.2rem;border-radius:12px;border:2px solid #444;background:var(--card);color:var(--text);text-align:center;outline:none;width:100%"
+              onkeydown="if(event.key==='Enter')submitInput()">
+            <button class="btn btn-go" style="max-width:240px" onclick="submitInput()">제출하기 ✏️</button>
+          `}
+        </div>`) : `
+        <div class="opts">
+          ${q.o.map((opt,i)=>`
+            <button class="opt ${COLS[i]}${ans!==null&&ans.a===i?" selected":""}" ${isHost?"style='cursor:default'":`onclick="pick(${i})"`}>
+              <span class="opt-icon">${SHAPES[i]}</span>
+              <span>${esc(opt)}</span>
+            </button>`).join("")}
+        </div>
+        ${ans!==null&&typeof ans.a==="number"?`<div class="status">✅ <strong>${SHAPES[ans.a]} ${esc(q.o[ans.a])}</strong> 선택 · 변경하려면 다른 버튼을 누르세요</div>`:""}`}
+      </div>
+      ${isHost?`
+        <div class="host-bar">
+          <div class="host-info" id="hcount"></div>
+          <button class="btn btn-next" onclick="hReveal()">정답 공개 →</button>
+        </div>`:""}
+    </div>`;
+  updateHostCount();
+  startTimer(qi, q);
+}
+
+function startTimer(qi, q) {
+  clearInterval(timerIv);
+  timerIv = setInterval(()=>{
+    const tl = timeLeft();
+    const pct = Math.max(0, tl / q.t * 100).toFixed(1);
+    const tc  = tl > q.t*.5 ? "#00d2d3" : tl > q.t*.25 ? "#ffd700" : "#e94560";
+    const el = document.getElementById("tc");
+    const num= document.getElementById("tn");
+    if (el) el.style.background = `conic-gradient(${tc} ${pct}%,#333 0)`;
+    if (num) num.textContent = Math.max(0,Math.ceil(tl));
+    if (tl<=0) {
+      clearInterval(timerIv);
+      if (isHost) hReveal();
+      else {
+        document.querySelectorAll(".opt").forEach(b=>b.onclick=null);
+        const inp=document.getElementById("inp"); if(inp) inp.disabled=true;
+      }
+    }
+  }, 200);
+}
+
+function timeLeft() {
+  const q = QAt(gs.currentQ);
+  if (!q) return 0;
+  return Math.max(0, (localStart + q.t*1000 - Date.now())/1000);
+}
+
+function pick(i) {
+  const qi = gs.currentQ;
+  if (gs.phase!=="question" || isHost || !myName || timeLeft()<=0) return;
+  const q = QAt(qi);
+  const tl = timeLeft();
+  const prev = myAnswers[qi];
+  if (prev && prev.a === i) return;
+  if (prev) myScore -= (prev.pts||0);
+  const correct = i===q.a;
+  const pts = correct ? Math.round(500+500*(tl/q.t)) * mult(qi) : 0;
+  myAnswers[qi] = { a:i, tl, correct, pts };
+  myScore += pts;
+  sendPresence();
+  renderQuestion();
+}
+
+function submitInput() {
+  const qi = gs.currentQ;
+  if (gs.phase!=="question" || isHost || !myName || timeLeft()<=0) return;
+  const q = QAt(qi);
+  const val = (document.getElementById("inp")?.value||"").trim().toLowerCase().replace(/\s+/g," ");
+  if (!val) { const el=document.getElementById("inp"); if(el){el.style.borderColor="var(--accent)";el.focus();} return; }
+  const tl = timeLeft();
+  const accepted = (Array.isArray(q.a) ? q.a : [q.a]).map(x=>x.toLowerCase());
+  const correct = accepted.includes(val);
+  const pts = correct ? Math.round(500+500*(tl/q.t)) * mult(qi) : 0;
+  const prev = myAnswers[qi];
+  if (prev) myScore -= (prev.pts||0);
+  myAnswers[qi] = { a:val, tl, correct, pts };
+  myScore += pts;
+  sendPresence();
+  renderQuestion();
+}
+
+function editInput() {
+  const qi = gs.currentQ;
+  if (gs.phase!=="question" || timeLeft()<=0) return;
+  const prev = myAnswers[qi];
+  if (prev) myScore -= (prev.pts||0);
+  delete myAnswers[qi];
+  sendPresence();
+  renderQuestion();
+  setTimeout(()=>document.getElementById("inp")?.focus(),50);
+}
+
+function hReveal() { clearInterval(timerIv); if (gs.phase==="question") setState("reveal", gs.currentQ); }
+
+// ─────────────── REVEAL ──────────────────────
+function swapReady(qi) { return (gs.swapSlots||[]).includes(qi) && !(gs.swapDone||[]).includes(qi); }
+
+function renderReveal() {
+  const qi = gs.currentQ;
+  const q  = QAt(qi);
+  const mx = mult(qi);
+  const myA = myAnswers[qi];
+  const correct = myA?.correct;
+  const pts = myA?.pts || 0;
+  const isInput = q.type === "input";
+  const correctAns = isInput ? (Array.isArray(q.a)?q.a[0]:q.a) : q.o[q.a];
+  const plist = Object.values(peers);
+
+  const correctBox = `
+    <div class="correct-box">
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:4px">정답</div>
+      <strong style="font-size:1.15rem;color:var(--correct)">${isInput?"✏️ ":""}${esc(correctAns)}</strong>
+      ${isInput&&Array.isArray(q.a)&&q.a.length>1?`<div style="font-size:.8rem;color:var(--muted);margin-top:4px">또는: ${q.a.slice(1).map(esc).join(", ")}</div>`:""}
+    </div>`;
+
+  let bars = "";
+  if (!isInput) {
+    const cnts = [0,0,0,0];
+    plist.forEach(p => { if (p.lastA?.qi===qi && typeof p.lastA?.a==="number") cnts[p.lastA.a]++; });
+    const tot = cnts.reduce((s,c)=>s+c,0)||1;
+    bars = `<div class="bars">` + q.o.map((opt,i)=>`
+      <div class="bar-row">
+        <div class="bar-lbl">${SHAPES[i]}</div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${cnts[i]/tot*100}%;background:var(--${CLRS[i]});padding:${cnts[i]?"0 8px":"0"}">${cnts[i]>0?cnts[i]+"명":""}</div>
+        </div>
+        <div class="bar-cnt" style="${i===q.a?"color:#2ecc71;font-weight:900":""}">${i===q.a?"✓":""}</div>
+      </div>`).join("") + `</div>`;
+  } else {
+    const answered = plist.filter(p=>p.lastA?.qi===qi);
+    const ok = answered.filter(p=>p.lastA?.correct);
+    bars = answered.length ? `<div class="bars">
+      <div style="font-size:.82rem;color:var(--muted);margin-bottom:6px">정답자 (${ok.length}/${answered.length}명)</div>
+      <div class="chip-row">${ok.map(p=>`<div class="chip" style="background:#1a4a2e;color:#2ecc71">✅ ${esc(p.name)}</div>`).join("") || '<span style="color:var(--muted)">없음</span>'}</div>
+    </div>` : "";
+  }
+
+  if (isHost) {
+    const okN = plist.filter(p=>p.lastA?.qi===qi&&p.lastA?.correct).length;
+    const showLB = CHECKPOINTS.includes(qi) && qi+1<QS.length;
+    const swapNow = swapReady(qi) && qi+1<QS.length;
+    let btn;
+    if (qi+1>=QS.length) btn = `<button class="btn btn-next" style="background:#2ecc71;color:#000" onclick="hLB()">🏆 최종 순위 보기</button>`;
+    else if (swapNow)    btn = `<button class="btn btn-swap" onclick="hSwap()">🔄 점수 바꾸기 찬스 발동!</button>`;
+    else if (showLB)     btn = `<button class="btn btn-next" onclick="hLB()">🏆 중간 순위 보기</button>`;
+    else                 btn = `<button class="btn btn-next" onclick="hNext()">다음 문제 → Q${qi+2}</button>`;
+    app.innerHTML = `
+      <div class="reveal-wrap" style="padding-bottom:120px">
+        <div style="font-size:1.3rem;font-weight:900">Q${qi+1} 정답 공개${mx===3?" <span style='color:#ff6b6b'>🔥×3</span>":mx===2?" <span style='color:#ffd700'>⚡×2</span>":""}</div>
+        <div class="q-text" style="font-size:1rem;color:var(--muted)">${esc(q.q)}</div>
+        ${correctBox}
+        ${bars}
+        <div style="font-size:.82rem;color:var(--muted)">정답률 ${plist.length?Math.round(okN/plist.length*100):0}%</div>
+      </div>
+      <div class="host-bar">${btn}</div>`;
+  } else {
+    app.innerHTML = `
+      <div class="reveal-wrap">
+        <div class="big-icon">${myName?(correct?"🎉":"😢"):"🎯"}</div>
+        ${myName?`<div class="feedback-msg" style="color:${correct?"var(--correct)":"var(--wrong)"}">${correct?"정답! 🔥":(myA&&myA.a!==null?"틀렸어요":"시간 초과")}</div>`:""}
+        ${correctBox}
+        ${myName&&correct?`<div class="pts-badge">+${pts}점${mx===3?" 🔥3배!":mx===2?" ⚡더블!":""}</div>`:""}
+        ${myName?`<div style="color:var(--muted);font-size:.9rem">총점: ${myScore.toLocaleString()}점</div>`:""}
+        ${bars}
+        <div class="status" style="margin-top:8px">다음 문제를 기다리세요...</div>
+      </div>`;
+  }
+}
+
+function hNext() { setState("question", gs.currentQ+1); }
+function hLB()   { setState("lb", gs.currentQ); }
+function hDone() { setState("done", gs.currentQ); }
+function hReset(){ setState("lobby", 0, DOC_PREFIX+ROOM+":"+Date.now().toString(36)); }
+
+// ─────────────── 🔄 SCORE SWAP ───────────────
+// 흐름: (선생님) 찬스 발동 → 하위권(아래 1/3) 중 아직 안 뽑힌 학생 1명 랜덤 당첨
+//       → (당첨자 폰) 바꿀 친구 선택 / 패스  → 두 사람 점수 교환 → (선생님) 다음 문제
+function hSwap() {
+  const qi = gs.currentQ;
+  const done = [...(gs.swapDone||[]), qi];
+  const used = new Set(gs.swapWinners||[]);
+  const asc  = Object.values(peers).sort((a,b)=>(a.score||0)-(b.score||0));
+  let cand = [];
+  if (asc.length >= 3) {
+    cand = asc.slice(0, Math.max(1, Math.ceil(asc.length/3))).filter(p=>!used.has(p.id));
+    if (!cand.length) cand = asc.slice(0, Math.ceil(asc.length/2)).filter(p=>!used.has(p.id));
+  }
+  if (!cand.length) {   // 참가자가 너무 적거나 하위권이 다 당첨됐으면 이번 찬스는 건너뜀
+    alertBar("참가자가 부족해서 이번 찬스는 건너뛰어요");
+    const next = CHECKPOINTS.includes(qi) ? "lb" : "question";
+    setState(next, next==="lb"?qi:qi+1, null, null, { swapDone:done });
+    return;
+  }
+  const w = cand[Math.floor(Math.random()*cand.length)];
+  const swap = { id: gs.session+"_"+qi+"_"+Date.now().toString(36), qi, status:"choosing",
+                 winner:w.id, winnerName:w.name, pool:cand.map(p=>p.name).slice(0,12) };
+  setState("swap", qi, null, null, { swap, swapDone:done, swapWinners:[...used, w.id] });
+}
+
+function alertBar(msg) {
+  const d=document.createElement("div");
+  d.textContent=msg;
+  d.style.cssText="position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 18px;border-radius:10px;z-index:9;font-weight:700";
+  document.body.appendChild(d); setTimeout(()=>d.remove(),2500);
+}
+
+function swapTimeLeft() { return Math.max(0, (localStart + ROULETTE_MS + SWAP_SECS*1000 - Date.now())/1000); }
+
+// 상태 변경은 트랜잭션으로 → 선택/패스/시간초과가 동시에 일어나도 하나만 반영
+function finishSwap(status, targetId) {
+  const sw = gs.swap; if (!sw) return;
+  const myRef = playersCol.doc(gs.session+"_"+myId);
+  return db.runTransaction(async tx => {
+    const s = await tx.get(stateRef); const d = s.data();
+    if (!d || d.phase!=="swap" || !d.swap || d.swap.id!==sw.id || d.swap.status!=="choosing") throw new Error("late");
+    if (status==="done") {
+      const tRef = playersCol.doc(gs.session+"_"+targetId);
+      const [tSnap, mSnap] = [await tx.get(tRef), await tx.get(myRef)];
+      if (!tSnap.exists) throw new Error("no target");
+      const ts = tSnap.data().score||0;
+      const ws = mSnap.exists ? (mSnap.data().score||0) : myScore;
+      tx.update(stateRef, { "swap.status":"done", "swap.target":targetId, "swap.targetName":tSnap.data().name||"", "swap.wScore":ws, "swap.tScore":ts,
+        swapLog: firebase.firestore.FieldValue.arrayUnion({ id:sw.id, winner:myId, target:targetId, wScore:ws, tScore:ts }) });
+      tx.set(tRef,  { score:ws }, { merge:true });
+      tx.set(myRef, { score:ts }, { merge:true });
+    } else {
+      tx.update(stateRef, { "swap.status":status });
+    }
+  }).catch(e=>{ if (e.message!=="late") alertBar("처리 실패: "+e.message); });
+}
+function doSwap(targetId) {
+  if (gs.phase!=="swap" || gs.swap?.winner!==myId || gs.swap?.status!=="choosing" || swapTimeLeft()<=0) return;
+  document.querySelectorAll(".pick,.btn-pass").forEach(b=>b.disabled=true);
+  finishSwap("done", targetId);
+}
+function doPass()       { if (gs.swap?.winner===myId) finishSwap("pass"); }
+function hSwapTimeout() { finishSwap("timeout"); }
+
+// 내 점수에 교환 결과 반영 (기록마다 한 번만) — 폰 화면이 꺼져 있다 돌아와도 반영됨
+function applySwap(s) {
+  if (!appliedSwaps || appliedSwaps.has(s.id)) return;
+  appliedSwaps.add(s.id);
+  if (s.winner===myId) myScore = s.tScore;
+  else if (s.target===myId) myScore = s.wScore;
+  else return;
+  sendPresence();
+}
+
+function renderSwap() {
+  clearInterval(timerIv);
+  const s = gs.swap; if (!s) return;
+  const qi = gs.currentQ;
+  const isWinner = !isHost && s.winner===myId;
+  const isTarget = !isHost && s.target===myId;
+  const elapsed = Date.now() - localStart;
+  const hostBtn = (label) => isHost ? `<div class="host-bar">${label}</div>` : "";
+  const nextBtn = CHECKPOINTS.includes(qi)
+    ? `<button class="btn btn-next" onclick="hLB()">🏆 중간 순위 보기</button>`
+    : `<button class="btn btn-next" onclick="hNext()">다음 문제 → Q${qi+2}</button>`;
+
+  // ① 룰렛 연출
+  if (s.status==="choosing" && elapsed < ROULETTE_MS) {
+    const pool = (s.pool&&s.pool.length)?s.pool:[s.winnerName];
+    app.innerHTML = `
+      <div class="swap-wrap">
+        <div class="swap-icon">🔄</div>
+        <div class="swap-title">점수 바꾸기 찬스!</div>
+        <div class="status">하위권 친구 중 한 명에게 기회가 갑니다...</div>
+        <div class="roulette" id="rl">${esc(pool[0])}</div>
+      </div>`;
+    let i=0;
+    timerIv = setInterval(()=>{
+      if (Date.now()-localStart >= ROULETTE_MS) { renderSwap(); return; }
+      const el=document.getElementById("rl"); if (el) el.textContent = pool[(++i)%pool.length];
+    }, 90);
+    return;
+  }
+
+  // ② 당첨자가 고르는 중
+  if (s.status==="choosing") {
+    const tl = swapTimeLeft();
+    if (isWinner) {
+      const others = Object.values(peers).filter(p=>p.id!==myId).sort((a,b)=>(b.score||0)-(a.score||0));
+      app.innerHTML = `
+        <div class="swap-wrap" style="justify-content:flex-start;padding-bottom:24px">
+          <div class="swap-title">🎉 당첨! 점수 바꾸기!</div>
+          <div class="status">점수를 바꾸고 싶은 친구를 골라! · 내 점수 <b style="color:#ffd700">${myScore.toLocaleString()}점</b></div>
+          <div class="swap-timer">⏱ <span id="stn">${Math.ceil(tl)}</span></div>
+          <div class="pick-list">
+            ${others.map((p,i)=>`<button class="pick" onclick="doSwap('${esc(p.id)}')"><span class="r">${i+1}위</span><span class="n">${esc(p.name)}</span><span class="s">${(p.score||0).toLocaleString()}점</span></button>`).join("") || '<div class="status">바꿀 친구가 없어요</div>'}
+          </div>
+          <button class="btn btn-reset btn-pass" style="max-width:220px" onclick="doPass()">패스 (안 바꿀래)</button>
+        </div>`;
+    } else {
+      app.innerHTML = `
+        <div class="swap-wrap">
+          <div class="swap-icon">🔄</div>
+          <div class="swap-title">점수 바꾸기 찬스!</div>
+          <div class="winner-name">${esc(s.winnerName)}</div>
+          <div style="font-size:1.1rem;font-weight:700">당첨! 점수를 바꿀 친구를 고르는 중... 😬</div>
+          ${isHost?"":`<div class="status">혹시... 나?!</div>`}
+          <div class="swap-timer">⏱ <span id="stn">${Math.ceil(tl)}</span></div>
+        </div>
+        ${hostBtn(`<button class="btn btn-reset" onclick="hSwapTimeout()">⏭ 찬스 건너뛰기</button>`)}`;
+    }
+    timerIv = setInterval(()=>{
+      const t = swapTimeLeft();
+      const el=document.getElementById("stn"); if (el) el.textContent = Math.ceil(t);
+      if (t<=0) {
+        clearInterval(timerIv);
+        document.querySelectorAll(".pick,.btn-pass").forEach(b=>b.disabled=true);
+        if (isHost) setTimeout(hSwapTimeout, 800);   // 마지막 순간 선택이 들어올 여유
+      }
+    }, 200);
+    return;
+  }
+
+  // ③ 결과
+  if (s.status==="done") {
+    const head = isWinner ? `<div class="swap-title">🎉 점수 바꾸기 성공!</div>`
+               : isTarget ? `<div class="swap-title">😱 점수가 바뀌었어!</div><div style="font-size:1.1rem;font-weight:700">${esc(s.winnerName)}${josa(s.winnerName,'이','가')} 너랑 점수를 바꿨어!</div>`
+               : `<div class="swap-title">🔄 점수 교환!</div>`;
+    app.innerHTML = `
+      <div class="swap-wrap">
+        ${head}
+        <div class="swap-pair">
+          <div class="swap-person"><div class="nm">${esc(s.winnerName)}</div><div class="old">${(s.wScore||0).toLocaleString()}점</div><div class="sc">${(s.tScore||0).toLocaleString()}점</div></div>
+          <div class="swap-arrow">⇄</div>
+          <div class="swap-person"><div class="nm">${esc(s.targetName)}</div><div class="old">${(s.tScore||0).toLocaleString()}점</div><div class="sc">${(s.wScore||0).toLocaleString()}점</div></div>
+        </div>
+        ${!isHost&&myName?`<div style="color:var(--muted)">내 점수: ${myScore.toLocaleString()}점</div>`:""}
+        ${isHost?"":`<div class="status">다음 문제를 기다리세요...</div>`}
+      </div>
+      ${hostBtn(nextBtn)}`;
+    return;
+  }
+
+  // 패스 / 시간 초과
+  app.innerHTML = `
+    <div class="swap-wrap">
+      <div style="font-size:4rem">${s.status==="pass"?"🙅":"⌛"}</div>
+      <div class="swap-title">${s.status==="pass"?"패스!":"시간 초과!"}</div>
+      <div style="font-size:1.1rem;font-weight:700">${esc(s.winnerName)}${s.status==="pass"?josa(s.winnerName,"이","가")+" 점수 바꾸기를 패스했어요":"의 찬스가 사라졌어요"}</div>
+      ${isHost?"":`<div class="status">다음 문제를 기다리세요...</div>`}
+    </div>
+    ${hostBtn(nextBtn)}`;
+}
+
+// ─────────────── LEADERBOARD ─────────────────
+function lbRows(delay) {
+  return [...Object.values(peers)].sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,10).map((p,i)=>`
+    <div class="lb-row ${i===0?"r1":i===1?"r2":i===2?"r3":""}" style="animation-delay:${i*delay}s">
+      <div class="lb-rank">${MEDALS[i]||i+1}</div>
+      <div class="lb-name">${p.id===myId?"✨ ":""}${esc(p.name)}</div>
+      <div class="lb-score">${(p.score||0).toLocaleString()}점</div>
+    </div>`).join("");
+}
+function myRank() {
+  const s = [...Object.values(peers)].sort((a,b)=>(b.score||0)-(a.score||0));
+  const i = s.findIndex(p=>p.id===myId);
+  return i>=0 ? `${i+1}위 / ${s.length}명` : "";
+}
+
+function renderLB() {
+  const isLast = gs.currentQ >= QS.length-1;
+  app.innerHTML = `
+    <div class="lb-wrap">
+      <div class="lb-title">🏆 순위표</div>
+      <div style="color:var(--muted);font-size:.88rem">${isLast?"최종 결과!":"Round "+roundOf(gs.currentQ)+"/"+ROUNDS+" 완료 · Q"+(gs.currentQ+1)+"까지"}</div>
+      ${!isHost&&myName?`<div style="font-weight:700">내 순위: ${myRank()} · ${myScore.toLocaleString()}점</div>`:""}
+      <div class="lb-list">${lbRows(.09)||'<div class="status">아직 데이터가 없어요</div>'}</div>
+      ${isHost?`
+        <div style="margin-top:8px">
+          ${!isLast
+            ?`<button class="btn btn-next" style="width:auto;padding:14px 28px" onclick="hNext()">계속하기 → Q${gs.currentQ+2}</button>`
+            :`<button class="btn btn-next" style="width:auto;padding:14px 28px;background:#2ecc71;color:#000" onclick="hDone()">🎊 게임 종료</button>`}
+        </div>`
+        :`<div class="status">선생님을 기다리세요...</div>`}
+    </div>`;
+}
+
+// ─────────────── DONE ────────────────────────
+function renderDone() {
+  const ok = myAnswers.filter(a=>a&&a.correct).length;
+  app.innerHTML = `
+    <div class="done-wrap">
+      <div class="emoji-big">🎊 🏆 🎉</div>
+      <div style="font-size:2rem;font-weight:900">퀴즈 종료!</div>
+      ${myName&&!isHost?`
+        <div style="text-align:center">
+          <div class="final-score">${myScore.toLocaleString()}점</div>
+          <div class="final-acc">${ok} / ${QS.length} 정답 (${Math.round(ok/QS.length*100)}%) · ${myRank()}</div>
+        </div>`:""}
+      <div class="lb-list">${lbRows(.08)}</div>
+      ${isHost?`<button class="btn btn-reset" style="width:auto;padding:14px 28px;margin-top:8px" onclick="hReset()">🔄 새 게임</button>`:""}
+    </div>`;
+}
+
+// ─────────────── UTILS ───────────────────────
+function esc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+// 받침 있으면 a(이), 없으면 b(가)
+function josa(w,a,b){ const c=String(w||"").trim().slice(-1).charCodeAt(0); return (c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28) ? a : b; }
+function badgeCls(cat) {
+  if (cat.includes("Reading")) return "br";
+  if (cat.includes("Vocab"))   return "bv";
+  return "bg";
+}
+
+init();
+</script>
+</body>
+</html>
